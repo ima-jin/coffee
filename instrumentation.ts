@@ -7,7 +7,9 @@
  * and is identified by its own DID. It never reads a raw private key out of
  * an env file — its signing key comes from `@ima-jin/auth-client`'s
  * `loadAppSigningKey()` boot path (local bootstrap keystore after browser
- * claiming; see #7 and docs/REGISTRATION.md).
+ * claiming; see #7 and docs/REGISTRATION.md). Signing bootstrap then awaits
+ * createVaultBoot's required credential load before dynamically importing
+ * src/server.ts to initialize the database. Route imports remain build-safe.
  * Refusing to boot on a misconfigured env catches the problem immediately
  * instead of serving requests no kernel call could ever authenticate.
  *

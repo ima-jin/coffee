@@ -33,17 +33,20 @@ The kernel verifies both and returns `{ appDid, userDid, scopes }` — that trip
 2. **Register this app with the kernel** — see [`docs/REGISTRATION.md`](./docs/REGISTRATION.md).
    You'll get back this app's `appDid` and registry `id`.
 3. **Set env**: `cp .env.example .env.local`, then fill in `IMAJIN_APP_DID`,
-   `NEXT_PUBLIC_IMAJIN_APP_ID`, `APP_DB_SCHEMA`, `DATABASE_URL`, and
+   `NEXT_PUBLIC_IMAJIN_APP_ID`, `APP_DB_SCHEMA`, and
    `IMAJIN_KERNEL_URL`. This app refuses to start without `IMAJIN_APP_DID` set, or if a raw
    `IMAJIN_APP_PRIVATE_KEY` is present (see `instrumentation.ts`) — it fetches its own signing key
    at boot via `@ima-jin/auth-client`'s `loadAppSigningKey()` instead. The only claim path is
    *approve on `/jin` → open `<this app>/claim` → paste the code →
    done* — see [`docs/REGISTRATION.md`](./docs/REGISTRATION.md).
-4. **Migrate this app's own database** (its own Postgres schema only — see
-   [`docs/MIGRATIONS.md`](./docs/MIGRATIONS.md)):
+4. **Prepare vault credentials and this app's own database** (see
+   [`docs/MIGRATIONS.md`](./docs/MIGRATIONS.md) and the
+   [vault adoption prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite)).
+   Do not put database credentials in `.env.local`. Establish this app's bootstrap keystore
+   through browser claim and the owner-approved vault declaration before running migrations.
+   Both the baseline and `pnpm db:migrate` fetch the required credential into memory.
    ```bash
    pnpm install
-   pnpm db:migrate
    ```
 5. **Run it**:
    ```bash
@@ -53,6 +56,13 @@ The kernel verifies both and returns `{ appDid, userDid, scopes }` — that trip
    you sign in through the header's "Sign in with Imajin" link.
 
 ## Identity
+Required database credentials must load from the kernel vault before server/DB initialization (see #25).
+The manifest declares `DATABASE_URL` as `operator-supplied`. Sync its name/kind on `/jin`,
+then use **App secrets → Set** (or **Rotate**) with the masked input and owner countersign.
+Sync alone does not supply a value. This is a per-environment operator prerequisite, not
+authorization to import, rotate, remove env entries, deploy or restart from this PR.
+`createVaultBoot` loads the required values through keystore-authenticated encrypted fetch;
+only its start callback dynamically imports `src/server.ts` to initialize the DB.
 
 Each deployment (dev, prod) is its own app identity — its own DID, keystore and claim code — minted through
 the kernel's claim flow. Nothing is hand-made, and no key material ever lands in the repo, the env file or the logs.
@@ -81,6 +91,9 @@ tool. For rotation, use **Rotate** on `/jin`, sign and restart (existing session
 See [Vault-backed sessions](./docs/ENVIRONMENTS.md#vault-backed-sessions).
 
 ## Deploy
+The [vault prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite) applies to
+both app startup and deploy-path migrations. Env files contain non-secret configuration only.
+No deploy or operator secret action is performed by this PR.
 
 Coffee runs as its own pm2 process on the kernel host (`prod-coffee` :7100, `dev-coffee` :3100) behind the
 unchanged Caddy `/coffee` route. From the target's checkout (`~/prod/coffee` or `~/dev/coffee`) on the server:
@@ -90,7 +103,8 @@ scripts/deploy.sh dev    # or: scripts/deploy.sh prod   (add --dry-run to print 
 ```
 
 It checks out the ref, validates `.env.local` (`scripts/check-env.mjs`), installs, builds, runs the idempotent
-[migration baseline](./docs/DEPLOY.md#migration-baseline) + `drizzle-kit migrate`, reloads pm2, and gates on
+[migration baseline](./docs/DEPLOY.md#migration-baseline) + the programmatic `scripts/migrate.mjs`,
+both with vault-fetched credentials in memory, reloads pm2, and gates on
 `/coffee/api/health`. First-deploy steps, the Caddy snippet, the cutover checklist and rollback are in
 [`docs/DEPLOY.md`](./docs/DEPLOY.md); every environment variable is documented in
 [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md) (`.env.example`, `.env.dev.example`, `.env.prod.example`).

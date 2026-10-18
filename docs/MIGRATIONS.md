@@ -17,7 +17,7 @@ Concretely, for this app:
   `auth`, `profile`, …) or another app's schema. Every interaction with kernel-owned data goes
   through the kernel's public HTTP API (`IMAJIN_AUTH_URL`), authenticated the same way any
   other caller would be — see `docs/REGISTRATION.md` and `AGENTS.md` §2.
-- `DATABASE_URL` in this app's own `.env.local` points at this app's own Postgres database (or
+- `DATABASE_URL` from this app's operator-supplied vault declaration points at its own Postgres database (or
   a database this app has been granted a role scoped to `APP_DB_SCHEMA` in) — never the
   kernel's database.
 - `APP_DB_SCHEMA` is set once, at registration time, and never changed afterwards. Renaming it
@@ -49,16 +49,26 @@ drops, truncates or alters anything. `scripts/deploy.sh` runs it before every mi
 [`DEPLOY.md`](./DEPLOY.md#migration-baseline).
 
 ## Workflow
+Runtime credentials are loaded through `createVaultBoot` into memory, never server env.
+Both `scripts/migrate-baseline.mjs` and `scripts/migrate.mjs` fetch `DATABASE_URL` directly into
+memory with the published SDK's keystore-authenticated `loadFromVault` and `onMissing: 'fail'`.
+Configure only the app DID, kernel URL and keystore path in `.env.local`; the same file passes
+deploy preflight without any database value. Missing vault material fails closed before restart.
+Never copy server connection strings into shell sessions or env files.
 
 ```bash
 pnpm db:generate   # diff src/db/schema.ts against migrations/ and write new SQL
-pnpm db:migrate     # apply pending migrations in migrations/ to DATABASE_URL
-pnpm db:studio      # browse this app's own schema
+pnpm db:migrate    # load .env.local non-secret config, fetch from vault and migrate
 ```
 
 `migrations/` is committed. `drizzle.config.ts` scopes `drizzle-kit` to `APP_DB_SCHEMA` only
 (`schemaFilter`), so `pnpm db:generate` can never emit a migration for a table outside this
-app's own schema.
+app's own schema. It contains no dbCredentials and is used only for generation.
+The programmatic migrator explicitly uses `coffee.__drizzle_migrations`, matching baseline and health.
+
+Test/CI jobs alone may use `MIGRATIONS_TEST_DATABASE_URL` with `NODE_ENV=test` or `CI=true`
+for throwaway databases. This override is forbidden by server-env preflight. `DATABASE_URL`
+in env is ignored by both migration entrypoints, even if vault loading fails.
 
 ## What this app does not do
 
