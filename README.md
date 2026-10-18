@@ -53,6 +53,7 @@ The kernel verifies both and returns `{ appDid, userDid, scopes }` — that trip
    you sign in through the header's "Sign in with Imajin" link.
 
 ## Identity
+Required database credentials must load from the kernel vault before server/DB initialization (see #25).
 
 Each deployment (dev, prod) is its own app identity — its own DID, keystore and claim code — minted through
 the kernel's claim flow. Nothing is hand-made, and no key material ever lands in the repo, the env file or the logs.
