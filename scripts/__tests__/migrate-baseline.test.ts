@@ -18,6 +18,7 @@ import {
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../migrations', import.meta.url));
 const CLI = fileURLToPath(new URL('../migrate-baseline.mjs', import.meta.url));
+const MIGRATE_CLI = fileURLToPath(new URL('../migrate.mjs', import.meta.url));
 const BASELINE_SQL_FILE = `${MIGRATIONS_FOLDER}/0000_coffee_schema.sql`;
 const SCHEMA = 'coffee';
 const TRACKING = 'coffee.__drizzle_migrations';
@@ -40,7 +41,7 @@ function run(sql: unknown, options: Options = {}) {
 
 /** Minimal child env — never inherits the caller's DATABASE_URL & friends. */
 function childEnv(env: Record<string, string>): NodeJS.ProcessEnv {
-  return { PATH: process.env.PATH ?? '', ...env } as unknown as NodeJS.ProcessEnv;
+  return { PATH: process.env.PATH ?? '', NODE_ENV: 'test', ...env } as unknown as NodeJS.ProcessEnv;
 }
 
 describe('assertIdentifier', () => {
@@ -469,8 +470,8 @@ describe.skipIf(!databaseUrl)('migrate-baseline against a real Postgres', () => 
   });
 
   describe('CLI', () => {
-    function cli(env: Record<string, string>, args: string[] = []) {
-      return spawnSync(process.execPath, [CLI, ...args], {
+    function cli(env: Record<string, string>, args: string[] = [], entrypoint = CLI) {
+      return spawnSync(process.execPath, [entrypoint, ...args], {
         env: childEnv(env),
         encoding: 'utf8',
       });
@@ -479,8 +480,8 @@ describe.skipIf(!databaseUrl)('migrate-baseline against a real Postgres', () => 
     it('exits 0 on baseline, then 0 again (idempotent), without echoing the connection string', async () => {
       await seedProdLike();
 
-      const first = cli({ DATABASE_URL: url });
-      const second = cli({ DATABASE_URL: url });
+      const first = cli({ MIGRATIONS_TEST_DATABASE_URL: url });
+      const second = cli({ MIGRATIONS_TEST_DATABASE_URL: url });
 
       expect(first.status).toBe(0);
       expect(first.stdout).toMatch(/Baselined: recorded 0000_/);
@@ -490,22 +491,37 @@ describe.skipIf(!databaseUrl)('migrate-baseline against a real Postgres', () => 
       expect(output).not.toContain(new URL(url).password || 'no-password-in-url');
     });
 
+    it('programmatically migrates a baselined database twice without changing existing data or leaking credentials', async () => {
+      await seedProdLike();
+      const env = { MIGRATIONS_TEST_DATABASE_URL: url, APP_DB_SCHEMA: 'coffee' };
+      expect(cli(env).status).toBe(0);
+      const first = cli(env, [], MIGRATE_CLI);
+      const second = cli(env, [], MIGRATE_CLI);
+      expect(first.status).toBe(0);
+      expect(second.status).toBe(0);
+      expect(await trackingRows()).toHaveLength(journalEntryCount());
+      expect(await rowCounts()).toEqual({ pages: 1, tips: 1 });
+      const output = first.stdout + first.stderr + second.stdout + second.stderr;
+      expect(output).not.toContain(url);
+      expect(output).toContain('App migrations applied.');
+    });
+
     it('exits 1 with a clear error on mismatch and changes nothing', async () => {
       await seedProdLike();
       await sql.unsafe('ALTER TABLE coffee.pages DROP COLUMN bio');
 
-      const result = cli({ DATABASE_URL: url });
+      const result = cli({ MIGRATIONS_TEST_DATABASE_URL: url });
 
       expect(result.status).toBe(1);
       expect(result.stderr).toMatch(/Refusing to baseline/);
-      expect(result.stderr).toMatch(/pages\.bio: column is missing/);
+      expect(result.stderr).toMatch(/schema or migration history mismatch/);
       expect(await trackingExists()).toBe(false);
     });
 
     it('--dry-run exits 0 and writes nothing', async () => {
       await seedProdLike();
 
-      const result = cli({ DATABASE_URL: url }, ['--dry-run']);
+      const result = cli({ MIGRATIONS_TEST_DATABASE_URL: url }, ['--dry-run']);
 
       expect(result.status).toBe(0);
       expect(result.stdout).toMatch(/Dry run/);
@@ -513,7 +529,7 @@ describe.skipIf(!databaseUrl)('migrate-baseline against a real Postgres', () => 
     });
 
     it('honours APP_DB_SCHEMA (a schema of that name with no tables is a fresh database)', () => {
-      const result = cli({ DATABASE_URL: url, APP_DB_SCHEMA: 'other_app' });
+      const result = cli({ MIGRATIONS_TEST_DATABASE_URL: url, APP_DB_SCHEMA: 'other_app' });
       expect(result.status).toBe(0);
       expect(result.stdout).toMatch(/Fresh database/);
     });
@@ -524,21 +540,21 @@ describe('migrate-baseline CLI configuration errors (no database needed)', () =>
   const cli = (env: Record<string, string>, args: string[] = []) =>
     spawnSync(process.execPath, [CLI, ...args], { env: childEnv(env), encoding: 'utf8' });
 
-  it('exits 2 when DATABASE_URL is missing', () => {
+  it('exits 2 when vault bootstrap configuration is missing', () => {
     const result = cli({});
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/DATABASE_URL is not set/);
+    expect(result.stderr).toMatch(/DATABASE_URL approvals/);
   });
 
   it('exits 2 on an unknown argument', () => {
-    const result = cli({ DATABASE_URL: 'postgres://127.0.0.1:1/x' }, ['--force']);
+    const result = cli({ MIGRATIONS_TEST_DATABASE_URL: 'FAKE_TEST_ONLY_UNUSED_DATABASE' }, ['--force']);
     expect(result.status).toBe(2);
     expect(result.stderr).toMatch(/Unknown argument/);
   });
 
   it('exits 2 on an unsafe APP_DB_SCHEMA before touching the database', () => {
-    const result = cli({ DATABASE_URL: 'postgres://127.0.0.1:1/x', APP_DB_SCHEMA: 'x; DROP SCHEMA y' });
+    const result = cli({ MIGRATIONS_TEST_DATABASE_URL: 'FAKE_TEST_ONLY_UNUSED_DATABASE', APP_DB_SCHEMA: 'x; DROP SCHEMA y' });
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/APP_DB_SCHEMA must match/);
+    expect(result.stderr).toMatch(/check APP_DB_SCHEMA/);
   });
 });

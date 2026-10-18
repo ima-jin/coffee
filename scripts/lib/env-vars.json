@@ -4,9 +4,9 @@
     "status": "optional",
     "phase": "script",
     "secret": true,
-    "summary": "Legacy local/CI migration tooling only (drizzle-kit and scripts/migrate-baseline.mjs). The app ignores env and requires this declaration from the vault. Never populate a server env file; coordinate migration-tool cutover separately under imajin-ai#2241.",
-    "dev": "(unset on server)",
-    "prod": "(unset on server)"
+    "summary": "Ignored by the app and migration tools: this operator-supplied declaration is fetched from the vault into memory. Never add it to an env file. Removal of an existing entry requires separate operator authorization.",
+    "dev": "(vault-backed; env ignored)",
+    "prod": "(vault-backed; env ignored)"
   },
   {
     "name": "APP_DB_SCHEMA",
@@ -363,6 +363,23 @@
     "summary": "Listed in the app template; no code in this repo reads it. Safe to omit.",
     "dev": "(unset)",
     "prod": "(unset)"
+  },
+  {
+    "name": "MIGRATIONS_TEST_DATABASE_URL",
+    "status": "forbidden",
+    "phase": "script",
+    "secret": true,
+    "summary": "Explicit throwaway-database override for migration tests/CI only (NODE_ENV=test or CI=true). Rejected in server env preflight; never a server credential fallback.",
+    "dev": "(test/CI only; never configure on server)",
+    "prod": "(test/CI only; never configure on server)"
+  },
+  {
+    "name": "CI",
+    "status": "optional",
+    "phase": "script",
+    "summary": "CI runner marker. Allows the explicit migration test override only when true; never enables a DATABASE_URL env fallback.",
+    "dev": "(set by CI runner only)",
+    "prod": "(set by CI runner only)"
   },
   {
     "name": "TEST_DATABASE_URL",

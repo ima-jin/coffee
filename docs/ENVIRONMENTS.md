@@ -87,10 +87,17 @@ DB module consumes that initialized config, not env. Route imports remain safe d
 and unclaimed boot; DB access fails closed until initialization. No vault values are logged,
 persisted, returned in responses or copied to `process.env`.
 
-`drizzle.config.ts` and `scripts/migrate-baseline.mjs` still read `DATABASE_URL` for legacy
-local/CI tooling only. It is not a required server env variable and must never be populated
-in server env files. Tooling execution and production cutover are coordinated separately under
-ima-jin/imajin-ai#2241; #2260 remains separate. This app-code PR performs no operator actions.
+Deploy baseline (`scripts/migrate-baseline.mjs`) and the programmatic migrator
+(`scripts/migrate.mjs`) fetch the same required vault declaration into memory using
+`loadFromVault`, the app DID, kernel URL and bootstrap keystore. Neither reads
+`process.env.DATABASE_URL` or uses an env fallback on failure. The same non-secret file
+passes `check-env` and supplies both migration entrypoints. `drizzle.config.ts` is only
+for offline `db:generate`, with no credential config. #2260 remains separate.
+
+`DATABASE_URL` in env is ignored by runtime and migrations; never add it to a server env file.
+Removal of any existing entry requires separate operator authorization. This PR performs no operator actions.
+The explicit `MIGRATIONS_TEST_DATABASE_URL` override is only for throwaway test/CI databases,
+requires `NODE_ENV=test` or the runner's `CI=true`, and is rejected in server-env preflight.
 
 ## Vault-backed sessions
 
@@ -130,14 +137,16 @@ restart, and existing signed-in sessions are invalidated (users sign in again).
 | `LOG_DB_TRANSPORT` | runtime | (unset) | (unset) | Logger DB-transport switch. Leave unset: logging must never touch a data store (AGENTS.md). |
 | `APP_LOG_LEVEL` | runtime | (unset) | (unset) | Minimum level the logger would persist (default warn). Inert while persistence is off. |
 | `TEST_DATABASE_URL` **(secret)** | script | (unset) | (unset) | Tests only: a Postgres URL the integration and migration-baseline tests may create throwaway databases on. Never set on a server. |
+| `CI` | script | (CI runner only) | (CI runner only) | Enables the explicit migration test override only when true; never enables a DATABASE_URL env fallback. |
 
 ## Forbidden
 
-The app refuses to boot if these are set.
+The app rejects raw signing keys at boot; deploy preflight also rejects test-only migration inputs.
 
 | Variable | When | Dev | Prod | What it does |
 |---|---|---|---|---|
 | `IMAJIN_APP_PRIVATE_KEY` **(secret)** | runtime | (never set) | (never set) | Removed. The app throws at boot if this is set — the signing key comes from loadAppSigningKey(), never from env. |
+| `MIGRATIONS_TEST_DATABASE_URL` **(secret)** | script | (test/CI only) | (test/CI only) | Throwaway-database override accepted only in test/CI context; forbidden in server env files. |
 
 ## Set by the platform
 

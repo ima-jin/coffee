@@ -16,7 +16,7 @@ upstream of the app changes.
 ## Vault database adoption prerequisite
 
 **App-code adoption only (#25): do not deploy this change as a cutover.**
-Coordinate each environment separately under ima-jin/imajin-ai#2241; keep #2260 separate.
+Operator approval and execution remain per-environment actions; keep #2260 separate.
 The kernel must support ima-jin/imajin-ai#2851 and the app consumes the public
 `@ima-jin/auth-client` 0.8.24 release from registry.npmjs.org.
 
@@ -33,10 +33,16 @@ Boot authenticates encrypted fetches with this app's bootstrap keystore. The typ
 server/DB only after every required credential loads. Missing/unavailable material exits
 with code 1 and a fixed names-only diagnostic; no env fallback is allowed.
 
-The historical deploy/migration commands below are **not a vault cutover procedure**.
-`drizzle.config.ts` and `scripts/migrate-baseline.mjs` still consume env for legacy local/CI
-tooling; migrating that tooling and coordinating its execution is part of the separately
-approved cutover. Do not copy server values to a shell or env file to make these commands work.
+The baseline and migrator below both fetch `DATABASE_URL` through the published SDK's
+keystore-authenticated `loadFromVault`, with `onMissing: 'fail'`. Their non-secret inputs are
+`IMAJIN_APP_DID`, `IMAJIN_KERNEL_URL`, and `IMAJIN_APP_KEYSTORE`, from the same env file
+validated by `check-env`. Neither entrypoint reads `process.env.DATABASE_URL` or falls back
+to an old env entry. Missing credentials, failed fetches and connection errors fail closed
+with value-free diagnostics before restart. `drizzle.config.ts` is offline generation only.
+
+Tests/CI may explicitly select a throwaway database using `MIGRATIONS_TEST_DATABASE_URL`,
+and only with `NODE_ENV=test` or `CI=true`. Server preflight rejects that override even if
+a CI marker is present. Never configure it on a server or copy server values to a shell/env file.
 No deploy, manifest sync, value import/rotation, restart or server env change is performed here.
 
 ## Vault-backed session upgrade prerequisite
@@ -67,10 +73,10 @@ scripts/deploy.sh prod --dry-run      # print the plan, execute nothing
 ```
 
 It is fail-fast: any failure before step 7 stops the deploy and the running process keeps serving the previous
-build. For non-secret configuration the env file is the source: contract variables exported in the calling shell are ignored
-(and listed by name), because `node --env-file` and `pm2 --update-env` would otherwise let a stray `DATABASE_URL`
-win in the legacy migration tooling. Runtime credentials now come only from the vault; the
-prerequisite above blocks use of this historical procedure for the vault cutover.
+build. The env file supplies non-secret configuration: inherited contract variables are ignored
+(and listed by name). Runtime, baseline and migration credentials come only from the vault;
+an old `DATABASE_URL` env entry is never a fallback. Removing any existing server env entry
+is a separately authorized operator step.
 Note that step 2 swaps in the new ref's `deploy.sh`, so a change to the script itself takes effect from the
 *next* run.
 
@@ -84,14 +90,18 @@ Note that step 2 swaps in the new ref's `deploy.sh`, so a change to the script i
 4. **install** — `pnpm install --frozen-lockfile`.
 5. **build** — `next build` with `.env.local` loaded, so `NEXT_PUBLIC_*` values are baked in.
 6. **baseline + migrate** — `scripts/migrate-baseline.mjs` (idempotent; refuses on mismatch), then
-   `drizzle-kit migrate` (forward-only). See [Migration baseline](#migration-baseline).
+   `scripts/migrate.mjs` (programmatic Drizzle `migrate()`, forward-only), each using the same
+   non-secret env file and a required vault fetch. See [Migration baseline](#migration-baseline).
 7. **restart** — `pm2 startOrReload ecosystem.config.cjs --only <prod|dev>-coffee --update-env`, then `pm2 save`.
 8. **health** — polls `/coffee/api/health` for up to 60 s and requires `"status":"ok"` (includes a DB round-trip and
    the pending-migration check). A non-healthy result exits non-zero.
 
 ## First deploy of an environment (fresh checkout)
 
-After the operator steps below are done, it is one command per environment:
+After the operator steps below are done, including an established bootstrap keystore and
+owner-approved database grant, it is one command per environment. A new identity must first
+run a restricted claim listener through approved tooling to redeem its browser claim; the deploy
+migration step deliberately refuses to bootstrap an identity or use env credentials:
 
 ```bash
 git clone https://github.com/ima-jin/coffee.git ~/prod/coffee && cd ~/prod/coffee
@@ -156,24 +166,28 @@ node --env-file=.env.local scripts/migrate-baseline.mjs --dry-run  # validate on
 
 - **Uses the repo's own migrations.** The baseline is the first entry of `migrations/meta/_journal.json`, hashed
   exactly as drizzle-orm hashes it. The "applied" record is drizzle's own tracking table,
-  `coffee.__drizzle_migrations` (`migrations` in `drizzle.config.ts`), so `pnpm db:migrate` and `/api/health`
+  `coffee.__drizzle_migrations` (the same metadata in `scripts/migrate.mjs` and `drizzle.config.ts`), so `pnpm db:migrate` and `/api/health`
   agree with it and the app writes nothing outside its own schema.
 - **Idempotent.** If migration 0000 is already recorded it does nothing and exits 0, so `deploy.sh` runs it every
   time. Running it again is a no-op.
 - **Refuses on mismatch.** It introspects the live `coffee` schema (tables, columns, types, nullability, defaults,
   primary/unique keys, foreign keys and their actions, required indexes) and compares it with what migration 0000
   produces. Any difference — missing/extra table or column, wrong type, missing FK or index, or unrecognised
-  rows already in the tracking table — exits **1** with a list of the problems and changes nothing. The only
+  rows already in the tracking table — exits **1** with a value-free mismatch diagnostic and changes nothing. The only
   tolerated differences are constraint *names* (the monorepo seed named the pages primary key
   `coffee_pages_pkey`), column order, and extra indexes. Reconcile the schema by hand; never force it.
 - **Never drops, truncates, or alters.** The app's tables are only ever read (`pg_catalog` SELECTs). The only writes
   are `CREATE TABLE IF NOT EXISTS` for drizzle's tracking table and one `INSERT` of the 0000 hash, in one
   transaction under an advisory lock. The test suite asserts this by auditing every statement issued.
 - **Fresh databases** (no `coffee` schema, or one with no tables) are left alone: it reports "nothing to baseline"
-  with exit 0, and `drizzle-kit migrate` then creates everything.
+  with exit 0, and the programmatic migrator then creates everything.
 - Exit codes: `0` ok · `1` refused (mismatch) · `2` usage/config/connection error.
 
-After the baseline, `drizzle-kit migrate` applies only migrations newer than 0000. Migrations are forward-only;
+After the baseline, `scripts/migrate.mjs` calls drizzle-orm's postgres-js `migrate()` with
+`migrationsSchema: 'coffee'` and `migrationsTable: '__drizzle_migrations'`; it applies only
+migrations newer than 0000. `pnpm db:migrate` invokes the same entrypoint and loads `.env.local`
+when present for non-secret configuration. All clients close on success or failure, and error
+messages never include provider errors or connection strings. Migrations are forward-only;
 there is no down-migration. New migrations must be additive/guarded (`IF NOT EXISTS`) — see
 [MIGRATIONS.md](./MIGRATIONS.md).
 

@@ -169,7 +169,7 @@ describe('validateEnv', () => {
   const FILLED = {
     IMAJIN_APP_DID: 'did:imajin:abc123',
     NEXT_PUBLIC_IMAJIN_APP_ID: 'app_abc123',
-    DATABASE_URL: 'postgres://coffee:pw@localhost:5432/db',
+    DATABASE_URL: 'FAKE_IGNORED_DATABASE_ENV',
   };
   const PLACEHOLDER_VARS = ['IMAJIN_APP_DID', 'NEXT_PUBLIC_IMAJIN_APP_ID'];
 
@@ -220,14 +220,13 @@ describe('validateEnv', () => {
     expect(validateEnv({ ...validProd(), AUTH_SERVICE_URL: 'not a url' }, 'prod').errors.join('\n')).toMatch(/not a valid http/);
   });
 
-  it('rejects a wrong schema, base path, database URL and DID', () => {
+  it('rejects a wrong schema, base path and DID', () => {
     const errors = validateEnv(
-      { ...validProd(), APP_DB_SCHEMA: 'other', NEXT_PUBLIC_BASE_PATH: '/x', DATABASE_URL: 'mysql://h/db', IMAJIN_APP_DID: 'abc' },
+      { ...validProd(), APP_DB_SCHEMA: 'other', NEXT_PUBLIC_BASE_PATH: '/x', IMAJIN_APP_DID: 'abc' },
       'prod',
     ).errors.join('\n');
     expect(errors).toMatch(/APP_DB_SCHEMA must be `coffee`/);
     expect(errors).toMatch(/NEXT_PUBLIC_BASE_PATH must be \/coffee/);
-    expect(errors).toMatch(/DATABASE_URL must be a postgres/);
     expect(errors).toMatch(/must start with did:imajin:/);
   });
 
@@ -262,7 +261,7 @@ describe('check-env CLI', () => {
       IMAJIN_APP_DID: 'did:imajin:abc123',
       NEXT_PUBLIC_IMAJIN_APP_ID: 'app_abc123',
       IMAJIN_APP_CLAIM_CODE: 'FAKE_ENV_CLAIM_CODE',
-      DATABASE_URL: 'postgres://coffee:pw@localhost:5432/db',
+      DATABASE_URL: 'FAKE_IGNORED_DATABASE_ENV',
     });
     writeFileSync(file, filled.map(([name, value]) => `${name}=${value}`).join('\n'));
     const result = cli([target, '--file', file]);
@@ -282,7 +281,7 @@ describe('check-env CLI', () => {
       ...parseEnv(read(example)),
       IMAJIN_APP_DID: 'did:imajin:abc123',
       NEXT_PUBLIC_IMAJIN_APP_ID: 'app_abc123',
-      DATABASE_URL: 'postgres://localhost:5432/db',
+      DATABASE_URL: 'FAKE_IGNORED_DATABASE_ENV',
     };
     for (const value of ['FAKE_STALE_SESSION_VALUE', '', '   ']) {
       writeFileSync(file, [...Object.entries(filled).map(([name, entry]) => `${name}=${entry}`), `SESSION_SECRET="${value}"`].join('\n'));

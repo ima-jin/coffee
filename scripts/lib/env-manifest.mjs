@@ -99,10 +99,6 @@ function checkPrefix(name, value, prefix, errors) {
 }
 
 function checkBasics(get, errors) {
-  const databaseUrl = get('DATABASE_URL');
-  if (databaseUrl !== '' && !/^postgres(ql)?:$/.test(parseUrl(databaseUrl)?.protocol ?? '')) {
-    errors.push('DATABASE_URL must be a postgres:// or postgresql:// URL.');
-  }
   const schema = get('APP_DB_SCHEMA');
   if (schema !== '' && schema !== APP_SCHEMA) {
     errors.push(`APP_DB_SCHEMA must be \`${APP_SCHEMA}\` — the existing schema this app owns; renaming it orphans migration state.`);

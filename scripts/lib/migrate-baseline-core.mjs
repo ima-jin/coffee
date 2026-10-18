@@ -10,7 +10,7 @@
  *
  * The fix is a *baseline*: prove the live schema is what migration 0000 would
  * have produced, then record 0000 as already applied in drizzle's own
- * tracking table so `drizzle-kit migrate` only runs what comes after it.
+ * tracking table so the programmatic migrator only runs what comes after it.
  *
  * Safety contract (enforced by tests in scripts/__tests__/):
  *   - Read-only against the app's tables: only `pg_catalog` introspection

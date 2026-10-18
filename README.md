@@ -42,8 +42,9 @@ The kernel verifies both and returns `{ appDid, userDid, scopes }` — that trip
 4. **Prepare vault credentials and this app's own database** (see
    [`docs/MIGRATIONS.md`](./docs/MIGRATIONS.md) and the
    [vault adoption prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite)).
-   Do not put database credentials in `.env.local`. Legacy migration tooling is local/CI-only
-   until separately coordinated under imajin-ai#2241; do not run it with server secrets.
+   Do not put database credentials in `.env.local`. Establish this app's bootstrap keystore
+   through browser claim and the owner-approved vault declaration before running migrations.
+   Both the baseline and `pnpm db:migrate` fetch the required credential into memory.
    ```bash
    pnpm install
    ```
@@ -90,9 +91,9 @@ tool. For rotation, use **Rotate** on `/jin`, sign and restart (existing session
 See [Vault-backed sessions](./docs/ENVIRONMENTS.md#vault-backed-sessions).
 
 ## Deploy
-This change is app-code adoption only. Do not use the historical deploy command below for
-the vault cutover; follow the [separate prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite)
-and coordinate under imajin-ai#2241 instead.
+The [vault prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite) applies to
+both app startup and deploy-path migrations. Env files contain non-secret configuration only.
+No deploy or operator secret action is performed by this PR.
 
 Coffee runs as its own pm2 process on the kernel host (`prod-coffee` :7100, `dev-coffee` :3100) behind the
 unchanged Caddy `/coffee` route. From the target's checkout (`~/prod/coffee` or `~/dev/coffee`) on the server:
@@ -102,7 +103,8 @@ scripts/deploy.sh dev    # or: scripts/deploy.sh prod   (add --dry-run to print 
 ```
 
 It checks out the ref, validates `.env.local` (`scripts/check-env.mjs`), installs, builds, runs the idempotent
-[migration baseline](./docs/DEPLOY.md#migration-baseline) + `drizzle-kit migrate`, reloads pm2, and gates on
+[migration baseline](./docs/DEPLOY.md#migration-baseline) + the programmatic `scripts/migrate.mjs`,
+both with vault-fetched credentials in memory, reloads pm2, and gates on
 `/coffee/api/health`. First-deploy steps, the Caddy snippet, the cutover checklist and rollback are in
 [`docs/DEPLOY.md`](./docs/DEPLOY.md); every environment variable is documented in
 [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md) (`.env.example`, `.env.dev.example`, `.env.prod.example`).

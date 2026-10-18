@@ -43,7 +43,7 @@ jobs:
     env:
       # This app's own Postgres schema (docs/MIGRATIONS.md) and a throwaway CI database.
       APP_DB_SCHEMA: coffee
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/coffee_ci
+      MIGRATIONS_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/coffee_ci
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/coffee_ci
     services:
       postgres:
