@@ -90,6 +90,9 @@ tool. For rotation, use **Rotate** on `/jin`, sign and restart (existing session
 See [Vault-backed sessions](./docs/ENVIRONMENTS.md#vault-backed-sessions).
 
 ## Deploy
+This change is app-code adoption only. Do not use the historical deploy command below for
+the vault cutover; follow the [separate prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite)
+and coordinate under imajin-ai#2241 instead.
 
 Coffee runs as its own pm2 process on the kernel host (`prod-coffee` :7100, `dev-coffee` :3100) behind the
 unchanged Caddy `/coffee` route. From the target's checkout (`~/prod/coffee` or `~/dev/coffee`) on the server:

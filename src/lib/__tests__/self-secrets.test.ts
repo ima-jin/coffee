@@ -104,6 +104,14 @@ describe('vault-backed pre-import boot and sessions', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
+  afterEach(async () => {
+    resetSigningIdentityForTests();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it('loads required vault credentials and initializes the DB after browser claim, before readiness', async () => {
     vi.stubEnv('IMAJIN_APP_KEYSTORE', join(dir, 'claim-keystore.json'));
     await bootstrapSigningIdentity();
@@ -118,14 +126,6 @@ describe('vault-backed pre-import boot and sessions', () => {
     expect(requested).toEqual(['DATABASE_URL', 'SESSION_SECRET']);
     expect(postgresMock).toHaveBeenCalledTimes(1);
     expect(isAppClaimed()).toBe(true);
-  });
-
-  afterEach(async () => {
-    resetSigningIdentityForTests();
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('boots with no secret env and serves a session via the real SDK handlers', async () => {

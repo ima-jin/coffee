@@ -17,7 +17,7 @@ Concretely, for this app:
   `auth`, `profile`, …) or another app's schema. Every interaction with kernel-owned data goes
   through the kernel's public HTTP API (`IMAJIN_AUTH_URL`), authenticated the same way any
   other caller would be — see `docs/REGISTRATION.md` and `AGENTS.md` §2.
-- `DATABASE_URL` in this app's own `.env.local` points at this app's own Postgres database (or
+- `DATABASE_URL` from this app's operator-supplied vault declaration points at its own Postgres database (or
   a database this app has been granted a role scoped to `APP_DB_SCHEMA` in) — never the
   kernel's database.
 - `APP_DB_SCHEMA` is set once, at registration time, and never changed afterwards. Renaming it
@@ -49,6 +49,10 @@ drops, truncates or alters anything. `scripts/deploy.sh` runs it before every mi
 [`DEPLOY.md`](./DEPLOY.md#migration-baseline).
 
 ## Workflow
+Runtime credentials are loaded through `createVaultBoot` into memory, never server env.
+The commands below still use the legacy local/CI env-based tooling; they are not an approved
+server cutover workflow. Coordinate tooling adoption and execution separately under
+ima-jin/imajin-ai#2241. Never copy server connection strings into shell sessions or env files.
 
 ```bash
 pnpm db:generate   # diff src/db/schema.ts against migrations/ and write new SQL
