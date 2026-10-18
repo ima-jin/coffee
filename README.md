@@ -33,17 +33,19 @@ The kernel verifies both and returns `{ appDid, userDid, scopes }` — that trip
 2. **Register this app with the kernel** — see [`docs/REGISTRATION.md`](./docs/REGISTRATION.md).
    You'll get back this app's `appDid` and registry `id`.
 3. **Set env**: `cp .env.example .env.local`, then fill in `IMAJIN_APP_DID`,
-   `NEXT_PUBLIC_IMAJIN_APP_ID`, `APP_DB_SCHEMA`, `DATABASE_URL`, and
+   `NEXT_PUBLIC_IMAJIN_APP_ID`, `APP_DB_SCHEMA`, and
    `IMAJIN_KERNEL_URL`. This app refuses to start without `IMAJIN_APP_DID` set, or if a raw
    `IMAJIN_APP_PRIVATE_KEY` is present (see `instrumentation.ts`) — it fetches its own signing key
    at boot via `@ima-jin/auth-client`'s `loadAppSigningKey()` instead. The only claim path is
    *approve on `/jin` → open `<this app>/claim` → paste the code →
    done* — see [`docs/REGISTRATION.md`](./docs/REGISTRATION.md).
-4. **Migrate this app's own database** (its own Postgres schema only — see
-   [`docs/MIGRATIONS.md`](./docs/MIGRATIONS.md)):
+4. **Prepare vault credentials and this app's own database** (see
+   [`docs/MIGRATIONS.md`](./docs/MIGRATIONS.md) and the
+   [vault adoption prerequisite](./docs/DEPLOY.md#vault-database-adoption-prerequisite)).
+   Do not put database credentials in `.env.local`. Legacy migration tooling is local/CI-only
+   until separately coordinated under imajin-ai#2241; do not run it with server secrets.
    ```bash
    pnpm install
-   pnpm db:migrate
    ```
 5. **Run it**:
    ```bash
@@ -54,6 +56,12 @@ The kernel verifies both and returns `{ appDid, userDid, scopes }` — that trip
 
 ## Identity
 Required database credentials must load from the kernel vault before server/DB initialization (see #25).
+The manifest declares `DATABASE_URL` as `operator-supplied`. Sync its name/kind on `/jin`,
+then use **App secrets → Set** (or **Rotate**) with the masked input and owner countersign.
+Sync alone does not supply a value. This is a per-environment operator prerequisite, not
+authorization to import, rotate, remove env entries, deploy or restart from this PR.
+`createVaultBoot` loads the required values through keystore-authenticated encrypted fetch;
+only its start callback dynamically imports `src/server.ts` to initialize the DB.
 
 Each deployment (dev, prod) is its own app identity — its own DID, keystore and claim code — minted through
 the kernel's claim flow. Nothing is hand-made, and no key material ever lands in the repo, the env file or the logs.

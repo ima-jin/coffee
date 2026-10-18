@@ -1,12 +1,12 @@
 [
   {
     "name": "DATABASE_URL",
-    "status": "required",
-    "phase": "runtime",
+    "status": "optional",
+    "phase": "script",
     "secret": true,
-    "summary": "Postgres connection string for this app's own database (also read by drizzle-kit and scripts/migrate-baseline.mjs).",
-    "dev": "postgres://<role>:<password>@localhost:5432/<dev_db>",
-    "prod": "postgres://<role>:<password>@localhost:5432/<prod_db>"
+    "summary": "Legacy local/CI migration tooling only (drizzle-kit and scripts/migrate-baseline.mjs). The app ignores env and requires this declaration from the vault. Never populate a server env file; coordinate migration-tool cutover separately under imajin-ai#2241.",
+    "dev": "(unset on server)",
+    "prod": "(unset on server)"
   },
   {
     "name": "APP_DB_SCHEMA",

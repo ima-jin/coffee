@@ -13,6 +13,31 @@ coffee is deployed from **this repo**, as its own pm2 process behind the kernel 
 
 The pm2 names, ports, and Caddy route are the ones the kernel monorepo already used for coffee, so nothing
 upstream of the app changes.
+## Vault database adoption prerequisite
+
+**App-code adoption only (#25): do not deploy this change as a cutover.**
+Coordinate each environment separately under ima-jin/imajin-ai#2241; keep #2260 separate.
+The kernel must support ima-jin/imajin-ai#2851 and the app consumes the public
+`@ima-jin/auth-client` 0.8.24 release from registry.npmjs.org.
+
+On `/jin`, sync the manifest's name/kind declarations and owner-sign the proposal.
+`DATABASE_URL` is **operator-supplied**: manifest sync cannot create its value. Use
+**App secrets → Set** (missing material) or **Rotate** (replacement), enter it only
+in the approved masked UI, and obtain the owner's countersign. Staged material is not
+an active grant. The session recipe remains **random-32B**, including dev; it is not imported.
+Coffee does not adopt `WEBHOOK_SECRET`; the 2026-10-16 correction identifies it as vestigial.
+Any removal from an existing environment is a separately authorized operator action.
+
+Boot authenticates encrypted fetches with this app's bootstrap keystore. The typed
+`createVaultBoot` config remains in memory; its callback dynamically imports the runtime
+server/DB only after every required credential loads. Missing/unavailable material exits
+with code 1 and a fixed names-only diagnostic; no env fallback is allowed.
+
+The historical deploy/migration commands below are **not a vault cutover procedure**.
+`drizzle.config.ts` and `scripts/migrate-baseline.mjs` still consume env for legacy local/CI
+tooling; migrating that tooling and coordinating its execution is part of the separately
+approved cutover. Do not copy server values to a shell or env file to make these commands work.
+No deploy, manifest sync, value import/rotation, restart or server env change is performed here.
 
 ## Vault-backed session upgrade prerequisite
 
@@ -86,7 +111,9 @@ Dev and prod are separate identities: each has its own app DID, claim code, keys
    `/coffee/claim` page. The app writes the 0600 keystore (`IMAJIN_APP_KEYSTORE`) and goes live immediately,
    without an env edit or restart. `check-env.mjs` fails while `IMAJIN_APP_DID` is still the `REPLACE_ME`
    placeholder. No key material is ever written to the repo, the env file, or the logs.
-2. **Create the databases/roles** and put the connection strings in each `.env.local`. Prod/dev already contain
+2. **Create the databases/roles** through the separately approved operator workflow and supply
+   connection strings only through the masked App secrets UI with owner countersign, never `.env.local`.
+   Prod/dev already contain
    the `coffee` schema with real tips data; the baseline adopts it in place.
 3. **Sync the registered manifest through `/jin`** for already-claimed apps: select **Sync manifest secrets**,
    review and sign the proposal. Fresh provision/claim issues and seals declarations automatically.

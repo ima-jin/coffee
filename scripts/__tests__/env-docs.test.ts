@@ -40,7 +40,7 @@ describe('env contract coverage', () => {
   it('pins the published auth SDK dependencies to their adopted versions', () => {
     const { dependencies } = JSON.parse(read('package.json')) as { dependencies: Record<string, string> };
     expect(dependencies['@ima-jin/auth']).toBe('0.8.18');
-    expect(dependencies['@ima-jin/auth-client']).toBe('0.8.21');
+    expect(dependencies['@ima-jin/auth-client']).toBe('0.8.24');
   });
 
   it('puts the per-environment sealed-secret prerequisite before the deploy commands', () => {
@@ -66,6 +66,7 @@ describe('env contract coverage', () => {
       expect(read(file), file).not.toContain('SESSION_SECRET');
     }
     expect(JSON.parse(read('imajin.app.json')).secrets).toEqual([
+      { name: 'DATABASE_URL', kind: 'operator-supplied' },
       { name: 'SESSION_SECRET', kind: 'random-32B' },
     ]);
   });
@@ -153,7 +154,7 @@ describe('env contract coverage', () => {
       const parsed = parseEnv(read(file));
       for (const variable of ENV_VARS.filter((v) => v.secret)) {
         if (variable.name === 'DATABASE_URL') {
-          expect(parsed.DATABASE_URL, file).toContain(':CHANGE_ME@');
+          expect(parsed.DATABASE_URL, file).toBeUndefined();
         } else {
           // Secrets are either blank or an obvious REPLACE_ME placeholder — never a value.
           expect(['', 'REPLACE_ME'], `${file} ${variable.name}`).toContain(parsed[variable.name] ?? '');
@@ -170,7 +171,7 @@ describe('validateEnv', () => {
     NEXT_PUBLIC_IMAJIN_APP_ID: 'app_abc123',
     DATABASE_URL: 'postgres://coffee:pw@localhost:5432/db',
   };
-  const PLACEHOLDER_VARS = ['DATABASE_URL', 'IMAJIN_APP_DID', 'NEXT_PUBLIC_IMAJIN_APP_ID'];
+  const PLACEHOLDER_VARS = ['IMAJIN_APP_DID', 'NEXT_PUBLIC_IMAJIN_APP_ID'];
 
   it.each([
     ['dev', '.env.dev.example'],

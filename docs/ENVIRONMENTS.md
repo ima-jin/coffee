@@ -6,7 +6,7 @@ scripts — with what it does, when it is read, and its dev and prod values. Thi
 starts reading a variable that is not documented here.
 
 No secret values live in this repo. Examples are shape-only placeholders; real values live in the untracked
-vault; env holds only the keystore path, database connection and non-secret configuration.
+vault; env holds only the keystore path and non-secret configuration. Database credentials load only into memory.
 
 ## The three env files
 
@@ -46,7 +46,6 @@ Missing any of these and `scripts/check-env.mjs` fails the deploy before anythin
 
 | Variable | When | Dev | Prod | What it does |
 |---|---|---|---|---|
-| `DATABASE_URL` **(secret)** | runtime | `postgres://<role>:<password>@localhost:5432/<dev_db>` | `postgres://<role>:<password>@localhost:5432/<prod_db>` | Postgres connection string for this app's own database (also read by drizzle-kit and scripts/migrate-baseline.mjs). |
 | `APP_DB_SCHEMA` | runtime | `coffee` | `coffee` | The one Postgres schema this app owns. Fixed to `coffee` — the existing prod/dev schema; never change it. |
 | `IMAJIN_AUTH_URL` | runtime | `https://dev-jin.imajin.ai` | `https://jin.imajin.ai` | Kernel base URL (no path) used by @ima-jin/auth-client for session validation and the sign-in flow. |
 | `NEXT_PUBLIC_IMAJIN_AUTH_URL` | build | `https://dev-jin.imajin.ai` | `https://jin.imajin.ai` | Same value as IMAJIN_AUTH_URL, exposed to the browser for the "Sign in with Imajin" redirect. Baked at build time; rebuild after changing. |
@@ -72,6 +71,26 @@ No claim code belongs in env. Without a keystore, the app boots unclaimed and po
 `/coffee/claim`. Approve provisioning on `/jin`, paste its one-time code in that browser page, and the app
 goes live without an env edit or restart. Every later boot uses the persisted keystore to load the signing identity and declared self-secrets
 (see [Identity](../README.md#identity)).
+
+## Vault-backed database boot
+
+`DATABASE_URL` is declared as name/kind-only `operator-supplied` in `imajin.app.json`.
+On `/jin`, **Sync manifest secrets**, review and sign; then use **App secrets → Set**
+(or **Rotate** for a replacement) through the masked input and owner countersign.
+Sync alone does not supply an operator value. The generated session recipe stays random-32B,
+including dev; do not import it unnecessarily. Coffee's vestigial callback env credential is not adopted;
+any env removal requires separate operator authorization.
+
+The public auth-client 0.8.24 `createVaultBoot` helper awaits keystore-authenticated encrypted
+fetch and typed config before its callback dynamically imports `src/server.ts`. The runtime
+DB module consumes that initialized config, not env. Route imports remain safe during builds
+and unclaimed boot; DB access fails closed until initialization. No vault values are logged,
+persisted, returned in responses or copied to `process.env`.
+
+`drizzle.config.ts` and `scripts/migrate-baseline.mjs` still read `DATABASE_URL` for legacy
+local/CI tooling only. It is not a required server env variable and must never be populated
+in server env files. Tooling execution and production cutover are coordinated separately under
+ima-jin/imajin-ai#2241; #2260 remains separate. This app-code PR performs no operator actions.
 
 ## Vault-backed sessions
 
@@ -176,7 +195,7 @@ NEXT_PUBLIC_APP_URL=https://dev-jin.imajin.ai
 # MUST be `dev` here: selects the imajin_session_dev cookie.
 IMAJIN_ENV=dev
 
-DATABASE_URL=postgres://coffee:CHANGE_ME@localhost:5432/imajin_dev
+# Database credentials load from the vault, never this file.
 APP_DB_SCHEMA=coffee
 
 IMAJIN_AUTH_URL=https://dev-jin.imajin.ai
@@ -218,7 +237,7 @@ NEXT_PUBLIC_APP_URL=https://jin.imajin.ai
 # IMAJIN_ENV is deliberately NOT set on prod (prod uses the imajin_session
 # cookie). check-env.mjs rejects IMAJIN_ENV=dev here.
 
-DATABASE_URL=postgres://coffee:CHANGE_ME@localhost:5432/imajin_prod
+# Database credentials load from the vault, never this file.
 APP_DB_SCHEMA=coffee
 
 IMAJIN_AUTH_URL=https://jin.imajin.ai

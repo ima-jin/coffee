@@ -9,10 +9,10 @@ import { middleware } from '../../../../middleware';
 import { NextRequest } from 'next/server';
 import { GET as health } from '../../health/route';
 import { POST } from '../route';
-import { loadFromVault } from '@ima-jin/auth-client';
-vi.mock('@ima-jin/auth-client', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@ima-jin/auth-client')>(),
-  loadFromVault: vi.fn(),
+import { loadSelfSecrets, SelfSecretsUnavailableError } from '@/lib/self-secrets';
+vi.mock('@/lib/self-secrets', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/self-secrets')>(),
+  loadSelfSecrets: vi.fn(),
 }));
 vi.mock('@/lib/migration-status', () => ({
   checkAppMigrations: async () => ({ migrationHead: 'test', appliedCount: 1, pendingCount: 0 }),
@@ -43,9 +43,7 @@ describe('POST /api/claim', () => {
   let workDir: string;
 
   beforeEach(async () => {
-    vi.mocked(loadFromVault).mockReset().mockResolvedValue({
-      values: { SESSION_SECRET: 'FAKE_TEST_SESSION_ONLY' }, degraded: [],
-    });
+    vi.mocked(loadSelfSecrets).mockReset().mockResolvedValue(undefined);
     workDir = await mkdtemp(join(tmpdir(), 'imajin-claim-route-'));
     vi.stubEnv('IMAJIN_KERNEL_URL', KERNEL_URL);
     vi.stubEnv('IMAJIN_APP_KEYSTORE', join(workDir, 'keystore.json'));
@@ -99,7 +97,7 @@ describe('POST /api/claim', () => {
       privateKey: 'FAKE_SIGNING_KEY',
       publicKey: 'FAKE_PUBLIC_KEY',
     });
-    vi.mocked(loadFromVault).mockRejectedValue(new Error('FAKE_PROVIDER_SENSITIVE_TEXT'));
+    vi.mocked(loadSelfSecrets).mockRejectedValue(new SelfSecretsUnavailableError());
 
     const response = await POST(postRequest({ claimCode: 'FAKE_BROWSER_CLAIM_CODE' }) as never);
     const body = await response.json();
