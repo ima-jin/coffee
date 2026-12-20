@@ -266,3 +266,6 @@ IMAJIN_APP_KEYSTORE=/home/jin/.imajin/coffee.prod.keystore.json
 
 LOG_LEVEL=info
 ```
+
+## Shared DB pool allocation
+`DB_POOL_MAX` is non-secret, defaults to `1`, and any other allocation fails before a runtime client is opened.

@@ -12,7 +12,7 @@
     "name": "APP_DB_SCHEMA",
     "status": "required",
     "phase": "runtime",
-    "summary": "The one Postgres schema this app owns. Fixed to `coffee` — the existing prod/dev schema; never change it.",
+    "summary": "The one Postgres schema this app owns. Fixed to `coffee` \u2014 the existing prod/dev schema; never change it.",
     "dev": "coffee",
     "prod": "coffee"
   },
@@ -100,7 +100,7 @@
     "name": "IMAJIN_APP_DID",
     "status": "required",
     "phase": "runtime",
-    "summary": "This app's own did:imajin:… from registration (docs/REGISTRATION.md). instrumentation.ts refuses to boot without it. Not a secret.",
+    "summary": "This app's own did:imajin:\u2026 from registration (docs/REGISTRATION.md). instrumentation.ts refuses to boot without it. Not a secret.",
     "dev": "did:imajin:<dev app DID>",
     "prod": "did:imajin:<prod app DID>"
   },
@@ -108,7 +108,7 @@
     "name": "NEXT_PUBLIC_IMAJIN_APP_ID",
     "status": "required",
     "phase": "build",
-    "summary": "This app's public registry id (`app_…`) from registration. Used client-side to build the sign-in redirect — safe to expose. Baked at build time.",
+    "summary": "This app's public registry id (`app_\u2026`) from registration. Used client-side to build the sign-in redirect \u2014 safe to expose. Baked at build time.",
     "dev": "app_<dev registry id>",
     "prod": "app_<prod registry id>"
   },
@@ -132,7 +132,7 @@
     "name": "IMAJIN_ENV",
     "status": "optional",
     "phase": "runtime",
-    "summary": "Selects the kernel session cookie name in @ima-jin/config: `dev` → imajin_session_dev, anything else → imajin_session. MUST be `dev` on the dev instance (a production build is NODE_ENV=production, which does not imply dev); leave unset on prod.",
+    "summary": "Selects the kernel session cookie name in @ima-jin/config: `dev` \u2192 imajin_session_dev, anything else \u2192 imajin_session. MUST be `dev` on the dev instance (a production build is NODE_ENV=production, which does not imply dev); leave unset on prod.",
     "dev": "dev",
     "prod": "(unset)"
   },
@@ -140,7 +140,7 @@
     "name": "IMAJIN_APP_AUD",
     "status": "optional",
     "phase": "runtime",
-    "summary": "Operator override of the audience scoped app tokens are verified against (read by @ima-jin/auth; default: this app's registry slug `coffee`). Must be a registry slug, never a host or URL — path-routed apps share one host (#2706). Unset on dev and prod unless the registry slug differs.",
+    "summary": "Operator override of the audience scoped app tokens are verified against (read by @ima-jin/auth; default: this app's registry slug `coffee`). Must be a registry slug, never a host or URL \u2014 path-routed apps share one host (#2706). Unset on dev and prod unless the registry slug differs.",
     "dev": "(unset)",
     "prod": "(unset)"
   },
@@ -165,7 +165,7 @@
     "status": "forbidden",
     "phase": "runtime",
     "secret": true,
-    "summary": "Removed. The app throws at boot if this is set — the signing key comes from loadAppSigningKey(), never from env.",
+    "summary": "Removed. The app throws at boot if this is set \u2014 the signing key comes from loadAppSigningKey(), never from env.",
     "dev": "(never set)",
     "prod": "(never set)"
   },
@@ -269,7 +269,7 @@
     "name": "ENABLE_REQUEST_LOG",
     "status": "optional",
     "phase": "runtime",
-    "summary": "Logger request-log switch. Leave unset: this app wires no log sink (AGENTS.md — stdout only).",
+    "summary": "Logger request-log switch. Leave unset: this app wires no log sink (AGENTS.md \u2014 stdout only).",
     "dev": "(unset)",
     "prod": "(unset)"
   },
@@ -389,5 +389,13 @@
     "summary": "Tests only: a Postgres URL the integration and migration-baseline tests may create throwaway databases on. Never set on a server.",
     "dev": "(unset)",
     "prod": "(unset)"
+  },
+  {
+    "name": "DB_POOL_MAX",
+    "status": "optional",
+    "phase": "runtime",
+    "summary": "Published shared DB policy: DB_POOL_MAX defaults to 1; this app rejects any allocation other than 1 before opening a runtime client.",
+    "dev": "1",
+    "prod": "1"
   }
 ]
