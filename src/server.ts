@@ -1,5 +1,4 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
+import { createDb } from '@ima-jin/db/server';
 import * as schema from './db/schema';
 import { setDatabase } from './db';
 import { serverConfig } from './lib/self-secrets';
@@ -9,6 +8,5 @@ import { serverConfig } from './lib/self-secrets';
 const config = serverConfig();
 
 export function start(): void {
-  const client = postgres(config.DATABASE_URL, { max: 1 });
-  setDatabase(drizzle(client, { schema }));
+  setDatabase(createDb(schema, { url: config.DATABASE_URL, allocation: 1 }));
 }

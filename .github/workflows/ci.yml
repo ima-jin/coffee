@@ -107,6 +107,7 @@ jobs:
               fi
               ;;
             npm)  npm ci --ignore-scripts ;;
+            *) printf '%s\n' 'Unsupported package manager' >&2; exit 1 ;;
           esac
 
       - name: Migration drift check
@@ -128,6 +129,12 @@ jobs:
         if: steps.detect.outputs.has_app == 'true'
         run: ${{ steps.pm.outputs.pm }} run db:migrate
 
+      - name: Shared pool raw-client guard
+        run: |
+          node scripts/ci-guard-db-pools.mjs
+          node --test scripts/__tests__/ci-guard-db-pools.test.mjs
+          node --test scripts/__tests__/db-pool-policy.test.mjs
+
       - name: Test
         if: steps.detect.outputs.has_app == 'true'
         run: |
@@ -145,6 +152,9 @@ jobs:
           else
             echo "No build script — skipping."
           fi
+
+      - name: DB client bundle boundary
+        run: node scripts/check-db-client-bundle.mjs
 
       - name: Lint (optional)
         if: steps.detect.outputs.has_app == 'true'

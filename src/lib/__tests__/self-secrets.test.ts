@@ -15,15 +15,13 @@ import { loadSelfSecrets, serverConfig, SelfSecretsUnavailableError } from '../s
 import { authConfig } from '../auth-config';
 import { db } from '../../db';
 
-const { cookieGet, postgresMock, drizzleMock, database } = vi.hoisted(() => ({
+const { cookieGet, createDbMock, database } = vi.hoisted(() => ({
   cookieGet: vi.fn(),
-  postgresMock: vi.fn(),
-  drizzleMock: vi.fn(),
+  createDbMock: vi.fn(),
   database: { execute: vi.fn(), query: { pages: {} } },
 }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: cookieGet }) }));
-vi.mock('postgres', () => ({ default: postgresMock }));
-vi.mock('drizzle-orm/postgres-js', () => ({ drizzle: drizzleMock }));
+vi.mock('@ima-jin/db/server', () => ({ createDb: createDbMock }));
 
 const APP_DID = 'did:imajin:coffee-test';
 const KERNEL = 'https://kernel.test';
@@ -66,8 +64,7 @@ describe('vault-backed pre-import boot and sessions', () => {
     vi.spyOn(process, 'exit').mockImplementation(() => { throw new SelfSecretsUnavailableError(); });
     resetSigningIdentityForTests();
     vi.resetModules();
-    postgresMock.mockReset().mockReturnValue({});
-    drizzleMock.mockReset().mockReturnValue(database);
+    createDbMock.mockReset().mockReturnValue(database);
     database.execute.mockReset().mockImplementation(function (this: unknown) { return this; });
     dir = await mkdtemp(join(tmpdir(), 'coffee-vault-test-'));
     keystorePath = join(dir, 'keystore.json');
@@ -124,7 +121,7 @@ describe('vault-backed pre-import boot and sessions', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ appDid: APP_DID, publicKey: 'FAKE_TEST_PUBLIC_KEY' });
     expect(requested).toEqual(['DATABASE_URL', 'SESSION_SECRET']);
-    expect(postgresMock).toHaveBeenCalledTimes(1);
+    expect(createDbMock).toHaveBeenCalledTimes(1);
     expect(isAppClaimed()).toBe(true);
   });
 
@@ -134,8 +131,8 @@ describe('vault-backed pre-import boot and sessions', () => {
     expect(() => authConfig.secret).toThrow(SelfSecretsUnavailableError);
     await register();
     expect(requested).toEqual(['DATABASE_URL', 'SESSION_SECRET']);
-    expect(postgresMock).toHaveBeenCalledTimes(1);
-    expect(postgresMock).toHaveBeenCalledWith(FAKE_DATABASE, { max: 1 });
+    expect(createDbMock).toHaveBeenCalledTimes(1);
+    expect(createDbMock).toHaveBeenCalledWith(expect.any(Object), { url: FAKE_DATABASE, allocation: 1 });
     expect(Object.isFrozen(serverConfig())).toBe(true);
     fetchMock.mockResolvedValue(Response.json(user));
     const response = await callback(new NextRequest(
@@ -167,14 +164,13 @@ describe('vault-backed pre-import boot and sessions', () => {
     expect(isAppClaimed()).toBe(false);
     expect(() => authConfig.secret).toThrow(SelfSecretsUnavailableError);
     expect(() => db.execute).toThrow(SelfSecretsUnavailableError);
-    expect(postgresMock).not.toHaveBeenCalled();
-    expect(drizzleMock).not.toHaveBeenCalled();
+    expect(createDbMock).not.toHaveBeenCalled();
     await expect(loadSelfSecrets(APP_DID)).rejects.toThrow(SelfSecretsUnavailableError);
     release();
     await boot;
     expect(isAppClaimed()).toBe(true);
-    expect(postgresMock).toHaveBeenCalledTimes(1);
-    expect(postgresMock).toHaveBeenCalledWith(FAKE_DATABASE, { max: 1 });
+    expect(createDbMock).toHaveBeenCalledTimes(1);
+    expect(createDbMock).toHaveBeenCalledWith(expect.any(Object), { url: FAKE_DATABASE, allocation: 1 });
     expect(db.query).toBe(database.query);
     expect(db.execute('FAKE_TEST_QUERY' as never)).toBe(database);
   });
@@ -185,7 +181,7 @@ describe('vault-backed pre-import boot and sessions', () => {
     expect(() => db.query).toThrow(SelfSecretsUnavailableError);
     await register();
     expect(authConfig.secret).toBe(FAKE_SESSION);
-    expect(postgresMock).toHaveBeenCalledWith(FAKE_DATABASE, { max: 1 });
+    expect(createDbMock).toHaveBeenCalledWith(expect.any(Object), { url: FAKE_DATABASE, allocation: 1 });
     expect(process.env.DATABASE_URL).toBe('FAKE_STALE_DATABASE_ENV_ONLY');
     expect(process.env.SESSION_SECRET).toBe('FAKE_STALE_SESSION_ENV_ONLY');
   });
@@ -206,7 +202,7 @@ describe('vault-backed pre-import boot and sessions', () => {
       expect(error.message).not.toContain('FAKE_');
       expect(log).toHaveBeenLastCalledWith(error.message);
       expect(process.exit).toHaveBeenCalledWith(1);
-      expect(postgresMock).not.toHaveBeenCalled();
+      expect(createDbMock).not.toHaveBeenCalled();
       expect(isAppClaimed()).toBe(false);
       expect(() => serverConfig()).toThrow(SelfSecretsUnavailableError);
       log.mockRestore();
@@ -227,18 +223,18 @@ describe('vault-backed pre-import boot and sessions', () => {
     });
     expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(new SelfSecretsUnavailableError().message);
-    expect(postgresMock).not.toHaveBeenCalled();
+    expect(createDbMock).not.toHaveBeenCalled();
     expect(isAppClaimed()).toBe(false);
     expect(() => db.query).toThrow(SelfSecretsUnavailableError);
   });
 
   it('clears config and blocks stale DB access if server initialization fails', async () => {
-    postgresMock.mockImplementation(() => { throw new Error(FAKE_DATABASE); });
+    createDbMock.mockImplementation(() => { throw new Error(FAKE_DATABASE); });
     await expect(loadSelfSecrets(APP_DID)).rejects.toThrow(SelfSecretsUnavailableError);
     expect(() => serverConfig()).toThrow(SelfSecretsUnavailableError);
     expect(() => db.execute).toThrow(SelfSecretsUnavailableError);
     await expect(loadSelfSecrets(APP_DID)).rejects.toThrow(SelfSecretsUnavailableError);
-    expect(postgresMock).toHaveBeenCalledTimes(1);
+    expect(createDbMock).toHaveBeenCalledTimes(1);
   });
 
   it('sanitizes invalid non-secret configuration before any request', async () => {
@@ -254,7 +250,7 @@ describe('vault-backed pre-import boot and sessions', () => {
     const databaseCopy = await import('../../db');
     expect(routeCopy.authConfig.secret).toBe(FAKE_SESSION);
     expect(databaseCopy.db.query).toBe(database.query);
-    expect(postgresMock).toHaveBeenCalledTimes(1);
+    expect(createDbMock).toHaveBeenCalledTimes(1);
   });
 
   it('fetches a rotated generation on restart and rejects old sessions without file/env edits', async () => {
@@ -278,7 +274,7 @@ describe('vault-backed pre-import boot and sessions', () => {
     await bootstrapSigningIdentity();
     expect(isAppClaimed()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(postgresMock).not.toHaveBeenCalled();
+    expect(createDbMock).not.toHaveBeenCalled();
     expect(() => authConfig.secret).toThrow(SelfSecretsUnavailableError);
   });
 });
